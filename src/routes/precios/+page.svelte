@@ -276,9 +276,21 @@
             {/each}
           </div>
         </div>
-        {#key chartKey}
-          <MiniChart config={chartConfig} height="h-80" />
-        {/key}
+        {#if metrica === 'combo' && !fItem}
+          <div class="flex h-80 flex-col items-center justify-center gap-2 text-center text-sm text-stone-400">
+            <span class="text-3xl">📊</span>
+            <p>El modo <strong class="text-stone-200">Costo + Cant.</strong> compara el precio (línea) contra la cantidad (barras) de <strong>un</strong> recurso.</p>
+            <p class="text-xs text-stone-500">Elige un recurso para verlo sin enredos:</p>
+            <select bind:value={fItem} class="mt-1 rounded-lg border border-stone-700 bg-stone-950 px-3 py-2 text-sm">
+              <option value="">Elegir recurso…</option>
+              {#each data.items as it}<option value={it.item_id}>{nombre(it.item_id)}</option>{/each}
+            </select>
+          </div>
+        {:else}
+          {#key chartKey}
+            <MiniChart config={chartConfig} height="h-80" />
+          {/key}
+        {/if}
       </div>
     {/if}
 
