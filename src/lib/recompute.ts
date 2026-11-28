@@ -15,7 +15,7 @@ export interface RecomputeResult {
   errors: unknown[];
 }
 
-export async function recompute(groupId: string): Promise<RecomputeResult> {
+export async function recompute(groupId: string, targetUser?: string): Promise<RecomputeResult> {
   const { data } = await supabase.auth.getSession();
   const token = data.session?.access_token;
   if (!token) throw new Error('No hay sesión activa.');
@@ -27,7 +27,7 @@ export async function recompute(groupId: string): Promise<RecomputeResult> {
       apikey: PUBLIC_SUPABASE_ANON_KEY,
       Authorization: `Bearer ${token}`,
     },
-    body: JSON.stringify({ group_id: groupId }),
+    body: JSON.stringify({ group_id: groupId, target_user: targetUser }),
   });
 
   let body: Record<string, unknown> = {};

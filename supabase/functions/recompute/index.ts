@@ -36,35 +36,53 @@ Deno.serve(async (req: Request) => {
     const service = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
     const authHeader = req.headers.get('Authorization') ?? '';
 
-    const { group_id: groupId } = await req.json().catch(() => ({}));
+    const { group_id: groupId, target_user: targetUser } = await req.json().catch(() => ({}));
     if (!groupId) return json({ error: 'Falta group_id' }, 400);
 
-    // Cliente con la sesión del usuario: solo lee lo que su RLS permite.
+    // Cliente con la sesión del usuario (para autenticar quién llama).
     const user = createClient(url, anon, { global: { headers: { Authorization: authHeader } } });
     const { data: auth, error: authErr } = await user.auth.getUser();
     if (authErr || !auth.user) return json({ error: 'No autenticado' }, 401);
-    const uid = auth.user.id;
+    const callerId = auth.user.id;
 
-    // --- Leer los eventos de dominio del usuario en el grupo ---
+    const admin = createClient(url, service);
+
+    // A quién recalculamos: por defecto el que llama; puede recalcular a otro
+    // MIEMBRO del grupo (p. ej. al vendedor tras comprarle).
+    const uid = typeof targetUser === 'string' && targetUser ? targetUser : callerId;
+
+    // Autorización: el que llama debe ser del grupo; si recalcula a otro, ese
+    // otro también (evita borrar el Kardex de terceros con un stock vacío).
+    const { data: mem } = await admin
+      .from('group_members')
+      .select('user_id')
+      .eq('group_id', groupId)
+      .in('user_id', uid === callerId ? [callerId] : [callerId, uid]);
+    const memberIds = new Set((mem ?? []).map((m) => m.user_id as string));
+    if (!memberIds.has(callerId)) return json({ error: 'No eres miembro del grupo' }, 403);
+    if (uid !== callerId && !memberIds.has(uid)) return json({ error: 'El usuario objetivo no es del grupo' }, 403);
+
+    // --- Leer los eventos de dominio del usuario (service_role, para poder leer
+    // los de cualquier miembro del grupo) ---
     const [procRes, marketRes, adjRes, tradeRes] = await Promise.all([
-      user
+      admin
         .from('processes')
         .select(
           'id, type, fecha, seq, process_inputs(item_id, qty), process_outputs(item_id, qty, role, valuation), process_expenses(silver)',
         )
         .eq('group_id', groupId)
         .eq('user_id', uid),
-      user
+      admin
         .from('market_txns')
         .select('id, item_id, qty, price_unit, kind, fecha, seq, status')
         .eq('group_id', groupId)
         .eq('user_id', uid),
-      user
+      admin
         .from('stock_adjustments')
         .select('id, item_id, qty_delta, unit_cost, reason, fecha, seq')
         .eq('group_id', groupId)
         .eq('user_id', uid),
-      user
+      admin
         .from('member_trades')
         .select('id, seller_id, buyer_id, item_id, qty, price_unit, fecha, seq')
         .eq('group_id', groupId)
@@ -182,7 +200,6 @@ Deno.serve(async (req: Request) => {
       }));
 
     // --- Escribir la proyección atómicamente (service_role) ---
-    const admin = createClient(url, service);
     const { error: applyErr } = await admin.rpc('apply_kardex', {
       p_user: uid,
       p_group: groupId,

@@ -82,6 +82,8 @@
 
       try {
         await recompute(data.group.id);
+        // Recalcula también al vendedor: le descuenta el stock al instante.
+        await recompute(data.group.id, sellerId);
       } catch (re) {
         warn = re instanceof Error ? re.message : String(re);
         saving = false;

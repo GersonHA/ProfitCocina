@@ -133,6 +133,8 @@
         await supabase.from('order_items').update({ bought: true }).eq('id', item.id);
       }
       if (source !== 'propio') await recompute(gid!);
+      // Al comprarle a un compañero, recalcula también SU Kardex (le descuenta el stock).
+      if (source === 'member' && seller_id) await recompute(gid!, seller_id);
       abierto = { ...abierto, [item.id]: false };
       await invalidateAll();
     } catch (e) {
