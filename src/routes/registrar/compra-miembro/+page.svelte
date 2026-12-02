@@ -14,15 +14,34 @@
   function nombre(id: string): string {
     return data.items.find((i) => i.item_id === id)?.name_es ?? id;
   }
-  function firstItem(): string {
-    return data.items[0]?.item_id ?? '';
-  }
   function firstSeller(): string {
     return data.members[0]?.id ?? '';
   }
 
   let sellerId = $state(firstSeller());
-  let itemId = $state(firstItem());
+  let itemId = $state('');
+
+  const fmtQty = (n: number) => Math.round(n).toLocaleString('es-ES', { useGrouping: 'always' });
+
+  // Solo lo que el vendedor elegido tiene en stock (con su cantidad).
+  const sellerItems = $derived(
+    data.items
+      .map((it) => {
+        const s = data.stock.find((x) => x.user_id === sellerId && x.item_id === it.item_id);
+        return s ? { item_id: it.item_id, name_es: it.name_es, qty: s.qty } : null;
+      })
+      .filter((x): x is { item_id: string; name_es: string; qty: number } => x !== null)
+      .sort((a, b) => a.name_es.localeCompare(b.name_es)),
+  );
+
+  // Mantiene itemId válido: si el vendedor cambia y ya no tiene ese item, salta al primero.
+  $effect(() => {
+    if (sellerItems.length === 0) {
+      if (itemId !== '') itemId = '';
+    } else if (!sellerItems.some((it) => it.item_id === itemId)) {
+      itemId = sellerItems[0].item_id;
+    }
+  });
   let qty = $state<number | null>(null);
   let priceUnit = $state<number | null>(null);
   let fecha = $state(hoy());
@@ -121,15 +140,19 @@
       </label>
 
       <label class="block">
-        <span class="mb-1 block text-xs text-stone-400">Item</span>
-        <div class="flex items-center gap-2">
-          <ItemImg {itemId} nombre={nombre(itemId)} size={26} />
-          <select bind:value={itemId} class="flex-1 rounded-lg border border-stone-700 bg-stone-950 px-3 py-2">
-            {#each data.items as it}
-              <option value={it.item_id}>{it.name_es}</option>
-            {/each}
-          </select>
-        </div>
+        <span class="mb-1 block text-xs text-stone-400">Item <span class="text-stone-600">(solo lo que {data.members.find((m) => m.id === sellerId)?.nick ?? 'el vendedor'} tiene)</span></span>
+        {#if sellerItems.length === 0}
+          <p class="rounded-lg bg-stone-800/50 px-3 py-2 text-sm text-stone-400">Este vendedor no tiene stock registrado todavía.</p>
+        {:else}
+          <div class="flex items-center gap-2">
+            <ItemImg {itemId} nombre={nombre(itemId)} size={26} />
+            <select bind:value={itemId} class="flex-1 rounded-lg border border-stone-700 bg-stone-950 px-3 py-2">
+              {#each sellerItems as it}
+                <option value={it.item_id}>{it.name_es} — {fmtQty(it.qty)} disp.</option>
+              {/each}
+            </select>
+          </div>
+        {/if}
       </label>
 
       <div class="grid grid-cols-2 gap-3">
@@ -167,7 +190,7 @@
         </p>
       {/if}
 
-      <button type="submit" disabled={saving} class="w-full rounded-xl bg-amber-500 px-4 py-3 font-semibold text-stone-950 transition hover:bg-amber-400 disabled:opacity-60">
+      <button type="submit" disabled={saving || sellerItems.length === 0} class="w-full rounded-xl bg-amber-500 px-4 py-3 font-semibold text-stone-950 transition hover:bg-amber-400 disabled:opacity-60">
         {saving ? 'Guardando…' : 'Registrar compra'}
       </button>
     </form>
