@@ -40,12 +40,14 @@
     return startOpen;
   }
   let open = $state(initOpen());
-  // Precarga lo que se consume con lo que tienes disponible (p. ej. refinar TODO el trigo).
+  // NO se precarga el consumo con el stock completo: era una trampa (consumía
+  // TODO lo almacenado). Se deja vacío; lo disponible se muestra solo como pista
+  // ("(X disp.)" y placeholder) y tú escribes lo que realmente usaste en el lote.
   function initInput() {
-    return step.inputItem && disp(step.inputItem) > 0 ? disp(step.inputItem) : null;
+    return null;
   }
   function initFeed() {
-    return step.feedItem && disp(step.feedItem) > 0 ? disp(step.feedItem) : null;
+    return null;
   }
   // Precio prellenado al comprar (precio de isla), editable.
   function initPrice() {
