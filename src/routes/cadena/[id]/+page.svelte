@@ -120,6 +120,7 @@
             </div>
           </div>
         {:else if esActual && def}
+          {@const prev = data.steps.find((s) => s.idx === rs.idx - 1)}
           <div>
             <p class="mb-1 ml-1 text-xs font-medium text-amber-300">Paso actual</p>
             <ChainStep
@@ -128,6 +129,7 @@
               names={data.names}
               balances={data.balances}
               runStep={{ id: rs.id, runId: run.id, idx: rs.idx, total }}
+              prefillInput={def.inputItem && prev?.qty != null ? Number(prev.qty) : null}
               startOpen={true}
             />
           </div>

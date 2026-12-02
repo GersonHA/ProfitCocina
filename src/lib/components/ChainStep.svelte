@@ -12,6 +12,7 @@
     names,
     balances = {},
     runStep,
+    prefillInput = null,
     startOpen = false,
   }: {
     step: ChainStep;
@@ -19,6 +20,8 @@
     names: Record<string, string>;
     balances?: Record<string, number>;
     runStep?: { id: string; runId: string; idx: number; total: number };
+    /** En un lote: cantidad que produjo el paso anterior, para precargar el consumo de este. */
+    prefillInput?: number | null;
     startOpen?: boolean;
   } = $props();
 
@@ -40,11 +43,12 @@
     return startOpen;
   }
   let open = $state(initOpen());
-  // NO se precarga el consumo con el stock completo: era una trampa (consumía
-  // TODO lo almacenado). Se deja vacío; lo disponible se muestra solo como pista
-  // ("(X disp.)" y placeholder) y tú escribes lo que realmente usaste en el lote.
+  // En un lote se precarga con lo que produjo el paso anterior (prefillInput):
+  // refinas justo lo que cosechaste. NUNCA con el stock completo (era una trampa
+  // que consumía TODO lo almacenado). Fuera de un lote queda vacío; lo disponible
+  // se muestra solo como pista ("(X disp.)" y placeholder) y tú lo editas.
   function initInput() {
-    return null;
+    return prefillInput ?? null;
   }
   function initFeed() {
     return null;
