@@ -7,7 +7,7 @@ import { base } from '$app/paths';
 import { redirect } from '@sveltejs/kit';
 import { supabase } from '$lib/supabase';
 
-export type EventTable = 'market_txns' | 'processes' | 'stock_adjustments';
+export type EventTable = 'market_txns' | 'processes' | 'stock_adjustments' | 'member_trades';
 
 export interface EventRow {
   id: string;
@@ -22,6 +22,8 @@ export interface EventRow {
   /** Solo compras/ventas: permiten editar precio y cantidad. */
   editable: boolean;
   priceUnit: number;
+  /** En un trade entre miembros: el otro actor, para recalcularlo al borrar. */
+  counterpartyId?: string;
 }
 
 export async function load({ parent }) {
@@ -30,7 +32,7 @@ export async function load({ parent }) {
   const me = session.user.id;
   if (!group) return { eventos: [] as EventRow[] };
 
-  const [mkt, procs, adjs, itemsRes] = await Promise.all([
+  const [mkt, procs, adjs, itemsRes, tradesRes, profsRes] = await Promise.all([
     supabase
       .from('market_txns')
       .select('id, item_id, qty, price_unit, kind, status, fecha, seq')
@@ -47,11 +49,20 @@ export async function load({ parent }) {
       .eq('group_id', group.id)
       .eq('user_id', me),
     supabase.from('items').select('item_id, name_es'),
+    supabase
+      .from('member_trades')
+      .select('id, seller_id, buyer_id, item_id, qty, price_unit, fecha, seq')
+      .eq('group_id', group.id)
+      .or(`seller_id.eq.${me},buyer_id.eq.${me}`),
+    supabase.from('profiles').select('user_id, nick'),
   ]);
 
   const names: Record<string, string> = {};
   for (const it of itemsRes.data ?? []) names[it.item_id] = it.name_es;
   const nm = (id: string) => names[id] ?? id;
+
+  const nicks: Record<string, string> = {};
+  for (const p of profsRes.data ?? []) nicks[p.user_id] = p.nick;
 
   const eventos: EventRow[] = [];
 
@@ -111,6 +122,27 @@ export async function load({ parent }) {
       valor: 0,
       editable: false,
       priceUnit: 0,
+    });
+  }
+
+  for (const t of tradesRes.data ?? []) {
+    const soyVendedor = t.seller_id === me;
+    const otro = soyVendedor ? (t.buyer_id as string) : (t.seller_id as string);
+    const otroNick = nicks[otro] ?? '—';
+    eventos.push({
+      id: t.id,
+      table: 'member_trades',
+      fecha: t.fecha,
+      seq: Number(t.seq),
+      tipo: soyVendedor ? 'Venta a miembro' : 'Compra a miembro',
+      itemId: t.item_id,
+      desc: `${nm(t.item_id)} · ${soyVendedor ? 'a' : 'de'} ${otroNick}`,
+      // Salida (−) si vendiste; entrada (+) si compraste.
+      qty: soyVendedor ? -Number(t.qty) : Number(t.qty),
+      valor: Number(t.qty) * Number(t.price_unit),
+      editable: false,
+      priceUnit: Number(t.price_unit),
+      counterpartyId: otro,
     });
   }
 

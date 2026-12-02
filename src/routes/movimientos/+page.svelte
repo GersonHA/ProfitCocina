@@ -20,6 +20,8 @@
     Venta: 'bg-green-500/15 text-green-300',
     'Venta en curso': 'bg-amber-500/15 text-amber-300',
     'Venta cancelada': 'bg-stone-700/40 text-stone-400',
+    'Venta a miembro': 'bg-green-500/15 text-green-300',
+    'Compra a miembro': 'bg-sky-500/15 text-sky-300',
     Producción: 'bg-violet-500/15 text-violet-300',
     Ajuste: 'bg-stone-700/40 text-stone-300',
     Pérdida: 'bg-red-500/15 text-red-300',
@@ -69,7 +71,7 @@
 
   async function eliminar(ev: EventRow) {
     if (!data.group) return;
-    if (!confirm(`¿Eliminar este movimiento?\n\n${ev.tipo}: ${fmt(ev.qty)} × ${ev.desc}\n\nEl inventario y los costos se recalcularán.`)) return;
+    if (!confirm(`¿Eliminar este movimiento?\n\n${ev.tipo}: ${fmt(Math.abs(ev.qty))} × ${ev.desc}\n\nEl inventario y los costos se recalcularán.`)) return;
     busyId = ev.id;
     error = '';
     msg = '';
@@ -77,6 +79,10 @@
       const { error: e1 } = await supabase.from(ev.table).delete().eq('id', ev.id);
       if (e1) throw e1;
       await recompute(data.group.id);
+      // Un trade entre miembros toca a los dos: recalcula también al otro actor.
+      if (ev.table === 'member_trades' && ev.counterpartyId) {
+        await recompute(data.group.id, ev.counterpartyId);
+      }
       msg = 'Movimiento eliminado. Kardex recalculado.';
       await invalidateAll();
     } catch (err) {
